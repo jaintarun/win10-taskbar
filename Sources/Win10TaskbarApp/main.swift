@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ServiceManagement
 import Win10TaskbarCore
 
 @MainActor
@@ -32,6 +33,14 @@ func runReadOnlyWindowDump() {
 if CommandLine.arguments.contains("--dump-windows") {
     MainActor.assumeIsolated {
         runReadOnlyWindowDump()
+    }
+} else if CommandLine.arguments.contains("--register-login-item") {
+    do {
+        try SMAppService.mainApp.register()
+        print("Login item registered (status: \(SMAppService.mainApp.status.rawValue))")
+    } catch {
+        fputs("Failed to register login item: \(error.localizedDescription)\n", stderr)
+        exit(1)
     }
 } else {
     MainActor.assumeIsolated {
