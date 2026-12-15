@@ -19,6 +19,7 @@ public final class CalendarPopoverCoordinator: NSObject, NSPopoverDelegate {
             self?.popover.performClose(nil)
         }
         popover.delegate = self
+        popover.appearance = NSAppearance(named: .darkAqua)
         popover.contentViewController = contentVC
         popover.behavior = .transient
         popover.animates = true
@@ -99,6 +100,32 @@ private final class CalendarPopoverViewController: NSViewController {
         root.wantsLayer = true
         root.appearance = NSAppearance(named: .darkAqua)
 
+        let bgEffect = NSVisualEffectView()
+        bgEffect.translatesAutoresizingMaskIntoConstraints = false
+        bgEffect.material = .hudWindow
+        bgEffect.blendingMode = .behindWindow
+        bgEffect.state = .active
+        bgEffect.appearance = NSAppearance(named: .darkAqua)
+
+        let darkBacking = NSView()
+        darkBacking.translatesAutoresizingMaskIntoConstraints = false
+        darkBacking.wantsLayer = true
+        darkBacking.layer?.backgroundColor = NSColor(calibratedWhite: 0.10, alpha: 0.94).cgColor
+
+        root.addSubview(bgEffect)
+        root.addSubview(darkBacking)
+        NSLayoutConstraint.activate([
+            bgEffect.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            bgEffect.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            bgEffect.topAnchor.constraint(equalTo: root.topAnchor),
+            bgEffect.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+
+            darkBacking.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            darkBacking.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            darkBacking.topAnchor.constraint(equalTo: root.topAnchor),
+            darkBacking.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
+
         // Header: Live Windows 10 clock + full date
         bigTimeLabel.translatesAutoresizingMaskIntoConstraints = false
         bigTimeLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 28, weight: .light)
@@ -144,11 +171,16 @@ private final class CalendarPopoverViewController: NSViewController {
         bottomDivider.wantsLayer = true
         bottomDivider.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.12).cgColor
 
-        let openCalendarBtn = NSButton(title: "Open Calendar App", target: self, action: #selector(handleOpenCalendarApp))
+        let openCalendarBtn = NSButton(title: "", target: self, action: #selector(handleOpenCalendarApp))
         openCalendarBtn.translatesAutoresizingMaskIntoConstraints = false
         openCalendarBtn.isBordered = false
-        openCalendarBtn.font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        openCalendarBtn.contentTintColor = Self.win10Accent
+        openCalendarBtn.attributedTitle = NSAttributedString(
+            string: "Open Calendar App",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: Self.win10Accent
+            ]
+        )
 
         let hintLabel = NSTextField(labelWithString: "Double-click clock anytime")
         hintLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -318,12 +350,19 @@ private final class CalendarPopoverViewController: NSViewController {
     }
 
     private func makeNavButton(title: String, action: Selector) -> NSButton {
-        let btn = NSButton(title: title, target: self, action: action)
-        btn.bezelStyle = .recessed
+        let btn = NSButton(title: "", target: self, action: action)
         btn.isBordered = false
-        btn.font = NSFont.systemFont(ofSize: title.count == 1 ? 16 : 11.5, weight: .medium)
-        btn.contentTintColor = NSColor.white.withAlphaComponent(0.85)
-        btn.widthAnchor.constraint(greaterThanOrEqualToConstant: title.count == 1 ? 24 : 44).isActive = true
+        btn.wantsLayer = true
+        btn.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.08).cgColor
+        btn.layer?.cornerRadius = 3
+        btn.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: title.count == 1 ? 15 : 11.5, weight: .medium),
+                .foregroundColor: NSColor.white.withAlphaComponent(0.92)
+            ]
+        )
+        btn.widthAnchor.constraint(greaterThanOrEqualToConstant: title.count == 1 ? 26 : 48).isActive = true
         btn.heightAnchor.constraint(equalToConstant: 22).isActive = true
         return btn
     }

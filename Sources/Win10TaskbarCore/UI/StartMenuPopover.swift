@@ -16,6 +16,7 @@ public final class StartMenuCoordinator {
         self.contentVC.onRequestClose = { [weak self] in
             self?.popover.performClose(nil)
         }
+        popover.appearance = NSAppearance(named: .darkAqua)
         popover.contentViewController = contentVC
         popover.behavior = .transient
         popover.animates = true
@@ -63,6 +64,32 @@ private final class StartMenuContentViewController: NSViewController, NSTableVie
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 420))
         root.wantsLayer = true
         root.appearance = NSAppearance(named: .darkAqua)
+
+        let bgEffect = NSVisualEffectView()
+        bgEffect.translatesAutoresizingMaskIntoConstraints = false
+        bgEffect.material = .hudWindow
+        bgEffect.blendingMode = .behindWindow
+        bgEffect.state = .active
+        bgEffect.appearance = NSAppearance(named: .darkAqua)
+
+        let darkBacking = NSView()
+        darkBacking.translatesAutoresizingMaskIntoConstraints = false
+        darkBacking.wantsLayer = true
+        darkBacking.layer?.backgroundColor = NSColor(calibratedWhite: 0.10, alpha: 0.94).cgColor
+
+        root.addSubview(bgEffect)
+        root.addSubview(darkBacking)
+        NSLayoutConstraint.activate([
+            bgEffect.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            bgEffect.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            bgEffect.topAnchor.constraint(equalTo: root.topAnchor),
+            bgEffect.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+
+            darkBacking.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            darkBacking.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            darkBacking.topAnchor.constraint(equalTo: root.topAnchor),
+            darkBacking.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        ])
 
         let titleLabel = NSTextField(labelWithString: "Applications")
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
