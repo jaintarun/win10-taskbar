@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Win10Taskbar"
-VERSION="${WIN10_TASKBAR_VERSION:-0.2.0}"
-BUILD_NUMBER="${WIN10_TASKBAR_BUILD:-2}"
+VERSION="${WIN10_TASKBAR_VERSION:-0.2.1}"
+BUILD_NUMBER="${WIN10_TASKBAR_BUILD:-3}"
 CONFIG="${1:-release}"
 ARCH="$(uname -m)"
 APP_BUNDLE="${ROOT_DIR}/dist/${APP_NAME}.app"
