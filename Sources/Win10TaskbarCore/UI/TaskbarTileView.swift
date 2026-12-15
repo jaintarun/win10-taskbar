@@ -550,6 +550,7 @@ public final class PinnedAppTileView: NSView {
 @MainActor
 public final class FlatTaskbarButton: NSView {
     public var onClick: ((NSView) -> Void)?
+    public var onDoubleClick: ((NSView) -> Void)?
     public var hoverColor: NSColor = NSColor.white.withAlphaComponent(0.14)
     public var normalColor: NSColor = .clear
 
@@ -588,6 +589,10 @@ public final class FlatTaskbarButton: NSView {
     public override func mouseUp(with event: NSEvent) {
         let loc = convert(event.locationInWindow, from: nil)
         guard bounds.contains(loc) else { return }
-        onClick?(self)
+        if event.clickCount >= 2, let onDoubleClick {
+            onDoubleClick(self)
+        } else {
+            onClick?(self)
+        }
     }
 }

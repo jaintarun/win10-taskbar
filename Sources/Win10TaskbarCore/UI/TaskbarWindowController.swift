@@ -13,6 +13,8 @@ public final class TaskbarWindowController {
     private var views: [CGDirectDisplayID: TaskbarView] = [:]
 
     public var onStartClicked: ((NSView) -> Void)?
+    public var onClockClicked: ((NSView) -> Void)?
+    public var onClockDoubleClicked: (() -> Void)?
     public var onOpenPreferences: (() -> Void)?
     public var onOpenInspector: (() -> Void)?
     public var onRequestAccessibility: (() -> Void)?
@@ -134,6 +136,8 @@ public final class TaskbarWindowController {
                 )
                 let taskbarView = TaskbarView(displayID: id, store: store, actions: actions, previews: previews)
                 taskbarView.onStartClicked = { [weak self] anchor in self?.onStartClicked?(anchor) }
+                taskbarView.onClockClicked = { [weak self] anchor in self?.onClockClicked?(anchor) }
+                taskbarView.onClockDoubleClicked = { [weak self] in self?.onClockDoubleClicked?() }
                 taskbarView.onOpenPreferences = { [weak self] in self?.onOpenPreferences?() }
                 taskbarView.onOpenInspector = { [weak self] in self?.onOpenInspector?() }
                 taskbarView.onRequestAccessibility = { [weak self] in self?.onRequestAccessibility?() }

@@ -10,6 +10,8 @@ public final class TaskbarView: NSView {
     private let previews: WindowPreviewController
 
     public var onStartClicked: ((NSView) -> Void)?
+    public var onClockClicked: ((NSView) -> Void)?
+    public var onClockDoubleClicked: (() -> Void)?
     public var onOpenPreferences: (() -> Void)?
     public var onOpenInspector: (() -> Void)?
     public var onRequestAccessibility: (() -> Void)?
@@ -188,9 +190,15 @@ public final class TaskbarView: NSView {
         ])
 
         clockContainer.translatesAutoresizingMaskIntoConstraints = false
-        clockContainer.toolTip = "Date & Time (Click for Window Inspector)"
-        clockContainer.onClick = { [weak self] _ in
-            self?.onOpenInspector?()
+        clockContainer.toolTip = "Click for Calendar • Double-click to open Calendar app"
+        clockContainer.setAccessibilityLabel("Clock and Calendar")
+        clockContainer.onClick = { [weak self] view in
+            self?.previews.hideNow()
+            self?.onClockClicked?(view)
+        }
+        clockContainer.onDoubleClick = { [weak self] _ in
+            self?.previews.hideNow()
+            self?.onClockDoubleClicked?()
         }
 
         timeLabel.translatesAutoresizingMaskIntoConstraints = false

@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var clampController: WindowClampController!
     private var previews: WindowPreviewController!
     private var startMenu: StartMenuCoordinator!
+    private var calendarPopover: CalendarPopoverCoordinator!
     private var taskbarController: TaskbarWindowController!
     private var inspectorController: DebugInspectorWindowController?
     private var preferencesController: PreferencesWindowController?
@@ -21,10 +22,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clampController = WindowClampController(store: store)
         previews = WindowPreviewController(store: store, actions: actions)
         startMenu = StartMenuCoordinator(actions: actions)
+        calendarPopover = CalendarPopoverCoordinator { [weak self] in
+            self?.openMacCalendarApp()
+        }
         taskbarController = TaskbarWindowController(store: store, actions: actions, previews: previews)
 
         taskbarController.onStartClicked = { [weak self] anchorView in
+            self?.calendarPopover.close()
             self?.startMenu.toggle(relativeTo: anchorView)
+        }
+        taskbarController.onClockClicked = { [weak self] anchorView in
+            self?.calendarPopover.toggle(relativeTo: anchorView)
+        }
+        taskbarController.onClockDoubleClicked = { [weak self] in
+            self?.calendarPopover.close()
+            self?.openMacCalendarApp()
         }
         taskbarController.onOpenPreferences = { [weak self] in
             self?.openPreferences()
@@ -36,7 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.requestAccessibilityAndOpenSettings()
         }
         taskbarController.isAuxiliaryOverlayOpen = { [weak self] in
-            self?.startMenu.isShown == true
+            guard let self else { return false }
+            return self.startMenu.isShown || self.calendarPopover.isShown
         }
 
         setupStatusItem()
@@ -50,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        calendarPopover?.close()
         taskbarController?.stop()
         clampController?.stop()
         previews?.stop()
@@ -273,6 +287,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    private func openMacCalendarApp() {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal")
+            ?? URL(fileURLWithPath: "/System/Applications/Calendar.app")
+        actions.launchApp(at: url)
     }
 
     private func openPreferences() {
