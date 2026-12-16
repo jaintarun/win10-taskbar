@@ -227,6 +227,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        let saveOrderItem = NSMenuItem(title: "Save Current Window Order", action: #selector(handleSaveCurrentOrder), keyEquivalent: "")
+        saveOrderItem.target = self
+        menu.addItem(saveOrderItem)
+
         let inspectorItem = NSMenuItem(title: "Window Debug Inspector...", action: #selector(handleOpenInspector), keyEquivalent: "d")
         inspectorItem.target = self
         menu.addItem(inspectorItem)
@@ -278,6 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc private func handleSaveCurrentOrder() { store.saveCurrentWindowOrder() }
     @objc private func handleOpenInspector() { openInspector() }
     @objc private func handleRefreshNow() { store.triggerScanNow() }
     @objc private func handleQuit() { NSApp.terminate(nil) }

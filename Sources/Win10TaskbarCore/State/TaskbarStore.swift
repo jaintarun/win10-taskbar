@@ -17,6 +17,7 @@ public final class TaskbarStore {
 
     private var subscribers: [UUID: Subscriber] = [:]
     private var stableOrder: [String] = []
+    private var sessionSlotByWID: [CGWindowID: SavedSlot] = [:]
     private let defaults = UserDefaults.standard
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
@@ -45,6 +46,7 @@ public final class TaskbarStore {
         static let reserveTaskbarSpace = "reserveTaskbarSpace"
         static let pinnedApps = "pinnedApps"
         static let ignoredApps = "ignoredApps"
+        static let savedSlotOrder = "savedSlotOrder"
     }
 
     public init(scanner: WindowScanner = WindowScanner(), initialSettings: TaskbarSettingsState? = nil) {
@@ -206,26 +208,38 @@ public final class TaskbarStore {
     }
 
     private func applyReconcileResult(_ result: ReconcileResult, isTrusted: Bool) {
-        // Prune stableOrder ONLY against all live CG/AX window IDs (NOT currently visible windows!)
+        // Prune stableOrder & session slot cache ONLY against all live CG/AX window IDs
         // so switching macOS Spaces preserves each window's exact taskbar position when you return.
         var aliveKeys = Set(result.liveCGWindowIDs.map { "cg:\($0)" })
         aliveKeys.formUnion(result.windowsByID.keys)
         stableOrder.removeAll { !aliveKeys.contains($0) }
 
-        let knownOrder = Set(stableOrder)
-        let newlyAddedKeys = result.windowsByID.keys
-            .filter { !knownOrder.contains($0) }
-            .sorted { lhs, rhs in
-                let a = result.windowsByID[lhs]!
-                let b = result.windowsByID[rhs]!
-                if a.appName != b.appName {
-                    return a.appName.localizedCaseInsensitiveCompare(b.appName) == .orderedAscending
-                }
-                return a.windowID < b.windowID
-            }
-        stableOrder.append(contentsOf: newlyAddedKeys)
+        let aliveWIDs = result.liveCGWindowIDs.union(result.windowsByID.values.map(\.windowID))
+        for wid in Array(sessionSlotByWID.keys) where !aliveWIDs.contains(wid) {
+            sessionSlotByWID.removeValue(forKey: wid)
+        }
 
-        state.windows = stableOrder.compactMap { result.windowsByID[$0] }
+        // Resolve (and cache) reboot-proof slot identity for each window
+        var slotByWindowID: [String: SavedSlot] = [:]
+        slotByWindowID.reserveCapacity(result.windowsByID.count)
+        for (id, win) in result.windowsByID {
+            let slot = resolvedSlot(for: win)
+            slotByWindowID[id] = slot
+        }
+
+        // Keep any existing non-visible keys in stableOrder, while ordering visible windows by savedSlotOrder
+        let visibleOrdered = Self.computeOrderedWindowIDs(
+            windowsByID: result.windowsByID,
+            stableOrder: stableOrder,
+            slotByWindowID: slotByWindowID,
+            savedSlotOrder: state.settings.savedSlotOrder
+        )
+
+        let visibleSet = Set(visibleOrdered)
+        let hiddenAlive = stableOrder.filter { !visibleSet.contains($0) }
+        stableOrder = visibleOrdered + hiddenAlive
+
+        state.windows = visibleOrdered.compactMap { result.windowsByID[$0] }
         state.liveCGWindowIDs = result.liveCGWindowIDs
         state.fullScreenDisplayIDs = result.fullScreenDisplayIDs
         state.isAccessibilityTrusted = isTrusted
@@ -234,20 +248,241 @@ public final class TaskbarStore {
         }
     }
 
-    // MARK: - Window Ordering (Fixed Forward & Backward Drag Math)
+    /// Resolves a window's stable `SavedSlot`, caching profile-specific slots for the session so transient
+    /// blank titles during tab reloads never bounce a window out of its slot.
+    public func resolvedSlot(for window: WindowSnapshot) -> SavedSlot {
+        let fresh = WindowSlotResolver.slot(for: window)
+        if let cached = sessionSlotByWID[window.windowID] {
+            if WindowSlotResolver.isProfileSpecific(fresh.key) {
+                sessionSlotByWID[window.windowID] = fresh
+                return fresh
+            }
+            if WindowSlotResolver.isProfileSpecific(cached.key) {
+                return cached
+            }
+        }
+        sessionSlotByWID[window.windowID] = fresh
+        return fresh
+    }
 
-    /// Reorders `sourceID` relative to `targetID`.
-    /// When dragging leftward (from > to), inserts BEFORE `targetID`.
-    /// When dragging rightward (from < to), inserts AFTER `targetID` (matches standard taskbar drag UX).
+    // MARK: - Persistent Smart Slot Ordering (Reboot-Proof)
+
+    /// Pure, deterministic window ordering:
+    /// 1. Windows matching `savedSlotOrder` always appear first in exact saved slot rank.
+    /// 2. Unsaved/new windows appear after saved slots, preserving relative `stableOrder` (or app name + wid).
+    public static func computeOrderedWindowIDs(
+        windowsByID: [String: WindowSnapshot],
+        stableOrder: [String],
+        slotByWindowID: [String: SavedSlot],
+        savedSlotOrder: [SavedSlot]
+    ) -> [String] {
+        var slotRank: [String: Int] = [:]
+        slotRank.reserveCapacity(savedSlotOrder.count)
+        for (idx, slot) in savedSlotOrder.enumerated() {
+            if slotRank[slot.key] == nil {
+                slotRank[slot.key] = idx
+            }
+        }
+
+        var stableRank: [String: Int] = [:]
+        stableRank.reserveCapacity(stableOrder.count)
+        for (idx, id) in stableOrder.enumerated() {
+            stableRank[id] = idx
+        }
+
+        return windowsByID.keys.sorted { lhs, rhs in
+            let lSlotKey = slotByWindowID[lhs]?.key ?? ""
+            let rSlotKey = slotByWindowID[rhs]?.key ?? ""
+            let lSaved = slotRank[lSlotKey] ?? Int.max
+            let rSaved = slotRank[rSlotKey] ?? Int.max
+            if lSaved != rSaved { return lSaved < rSaved }
+
+            let lStable = stableRank[lhs] ?? Int.max
+            let rStable = stableRank[rhs] ?? Int.max
+            if lStable != rStable { return lStable < rStable }
+
+            let a = windowsByID[lhs]!
+            let b = windowsByID[rhs]!
+            let cmp = a.appName.localizedCaseInsensitiveCompare(b.appName)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return a.windowID < b.windowID
+        }
+    }
+
+    /// Reorders `sourceID` relative to `targetID` AND persists the updated slot order to disk
+    /// while preserving any currently-closed saved slots in their relative spots.
     public func reorderWindow(id sourceID: String, targetID: String) {
+        let windowsBefore = state.windows
+        guard let sourceWin = windowsBefore.first(where: { $0.id == sourceID }),
+              let targetWin = windowsBefore.first(where: { $0.id == targetID }) else {
+            return
+        }
+
+        let visibleSlotsBefore = uniqueSlots(from: windowsBefore)
+        let sourceSlot = resolvedSlot(for: sourceWin)
+        let targetSlot = resolvedSlot(for: targetWin)
+
         Self.reorderArray(&stableOrder, moving: sourceID, toTarget: targetID)
 
+        if sourceSlot.key != targetSlot.key {
+            let updatedSlots = Self.updateSavedSlotsAfterDrag(
+                existing: state.settings.savedSlotOrder,
+                visibleSlotsBeforeDrag: visibleSlotsBefore,
+                moving: sourceSlot,
+                toTarget: targetSlot
+            )
+            updateSettings(.windows) { s in
+                s.savedSlotOrder = updatedSlots
+            }
+        }
+
         let byID = Dictionary(uniqueKeysWithValues: state.windows.map { ($0.id, $0) })
-        let reordered = stableOrder.compactMap { byID[$0] }
+        let slotByID = Dictionary(uniqueKeysWithValues: state.windows.map { ($0.id, resolvedSlot(for: $0)) })
+        let reorderedIDs = Self.computeOrderedWindowIDs(
+            windowsByID: byID,
+            stableOrder: stableOrder,
+            slotByWindowID: slotByID,
+            savedSlotOrder: state.settings.savedSlotOrder
+        )
+        let visibleSet = Set(reorderedIDs)
+        stableOrder = reorderedIDs + stableOrder.filter { !visibleSet.contains($0) }
+
+        let reordered = reorderedIDs.compactMap { byID[$0] }
         if reordered != state.windows {
             state.windows = reordered
             notify(.windows)
         }
+    }
+
+    /// Moves a window (and its persistent slot) directly to the extreme left (slot 0) and saves immediately.
+    public func moveWindowToFarLeft(id windowID: String) {
+        guard let win = state.windows.first(where: { $0.id == windowID }) else { return }
+        let slot = resolvedSlot(for: win)
+
+        if let idx = stableOrder.firstIndex(of: windowID) {
+            let moved = stableOrder.remove(at: idx)
+            stableOrder.insert(moved, at: 0)
+        }
+
+        updateSettings(.windows) { s in
+            s.savedSlotOrder.removeAll { $0.key == slot.key }
+            s.savedSlotOrder.insert(slot, at: 0)
+        }
+
+        applySavedOrderToCurrentWindows()
+    }
+
+    /// Snapshots the current left-to-right taskbar window order as your persistent saved slot layout,
+    /// keeping any currently-closed remembered slots intact right after the open ones.
+    public func saveCurrentWindowOrder() {
+        let currentVisible = uniqueSlots(from: state.windows)
+        let visibleKeys = Set(currentVisible.map(\.key))
+        let preservedClosed = state.settings.savedSlotOrder.filter { !visibleKeys.contains($0.key) }
+        updateSettings(.windows) { s in
+            s.savedSlotOrder = currentVisible + preservedClosed
+        }
+    }
+
+    public func moveSavedSlot(fromIndex: Int, toIndex: Int) {
+        updateSettings(.windows) { s in
+            guard fromIndex >= 0, fromIndex < s.savedSlotOrder.count,
+                  toIndex >= 0, toIndex < s.savedSlotOrder.count,
+                  fromIndex != toIndex else { return }
+            let moved = s.savedSlotOrder.remove(at: fromIndex)
+            s.savedSlotOrder.insert(moved, at: toIndex)
+        }
+        applySavedOrderToCurrentWindows()
+    }
+
+    public func removeSavedSlot(key: String) {
+        updateSettings(.windows) { s in
+            s.savedSlotOrder.removeAll { $0.key == key }
+        }
+        applySavedOrderToCurrentWindows()
+    }
+
+    public func clearSavedSlotOrder() {
+        updateSettings(.windows) { s in
+            s.savedSlotOrder.removeAll()
+        }
+        applySavedOrderToCurrentWindows()
+    }
+
+    private func applySavedOrderToCurrentWindows() {
+        let byID = Dictionary(uniqueKeysWithValues: state.windows.map { ($0.id, $0) })
+        let slotByID = Dictionary(uniqueKeysWithValues: state.windows.map { ($0.id, resolvedSlot(for: $0)) })
+        let reorderedIDs = Self.computeOrderedWindowIDs(
+            windowsByID: byID,
+            stableOrder: stableOrder,
+            slotByWindowID: slotByID,
+            savedSlotOrder: state.settings.savedSlotOrder
+        )
+        let visibleSet = Set(reorderedIDs)
+        stableOrder = reorderedIDs + stableOrder.filter { !visibleSet.contains($0) }
+        let reordered = reorderedIDs.compactMap { byID[$0] }
+        if reordered != state.windows {
+            state.windows = reordered
+            notify(.windows)
+        }
+    }
+
+    private func uniqueSlots(from windows: [WindowSnapshot]) -> [SavedSlot] {
+        var seen = Set<String>()
+        var result: [SavedSlot] = []
+        for win in windows {
+            let slot = resolvedSlot(for: win)
+            if seen.insert(slot.key).inserted {
+                result.append(slot)
+            }
+        }
+        return result
+    }
+
+    /// Pure, unit-testable slot merge for drag-and-drop:
+    /// Preserves any currently-closed slots in `existing` while applying the user's drag move.
+    public static func updateSavedSlotsAfterDrag(
+        existing: [SavedSlot],
+        visibleSlotsBeforeDrag: [SavedSlot],
+        moving source: SavedSlot,
+        toTarget target: SavedSlot
+    ) -> [SavedSlot] {
+        guard source.key != target.key else { return existing }
+
+        var slots = existing
+        var existingKeys = Set(slots.map(\.key))
+
+        // Ensure all currently-visible slots preceding or including source/target are represented in order
+        // while keeping closed saved slots undisturbed.
+        for vis in visibleSlotsBeforeDrag {
+            if let idx = slots.firstIndex(where: { $0.key == vis.key }) {
+                slots[idx].displayName = vis.displayName
+            } else if !existingKeys.contains(vis.key) {
+                slots.append(vis)
+                existingKeys.insert(vis.key)
+            }
+        }
+
+        if !existingKeys.contains(source.key) {
+            slots.append(source)
+            existingKeys.insert(source.key)
+        }
+        if !existingKeys.contains(target.key) {
+            slots.append(target)
+            existingKeys.insert(target.key)
+        }
+
+        guard let fromIdx = slots.firstIndex(where: { $0.key == source.key }),
+              let originalTargetIdx = slots.firstIndex(where: { $0.key == target.key }) else {
+            return slots
+        }
+        let item = slots.remove(at: fromIdx)
+        guard let newTargetIdx = slots.firstIndex(where: { $0.key == target.key }) else {
+            slots.append(item)
+            return slots
+        }
+        let insertIdx = (fromIdx < originalTargetIdx) ? (newTargetIdx + 1) : newTargetIdx
+        slots.insert(item, at: insertIdx)
+        return slots
     }
 
     /// Pure, unit-testable array reorder helper:
@@ -465,6 +700,14 @@ public final class TaskbarStore {
             ignored = []
         }
 
+        let savedSlots: [SavedSlot]
+        if let data = defaults.data(forKey: Keys.savedSlotOrder),
+           let decoded = try? JSONDecoder().decode([SavedSlot].self, from: data) {
+            savedSlots = decoded
+        } else {
+            savedSlots = []
+        }
+
         return TaskbarSettingsState(
             combineMode: combineMode,
             monitorMode: monitorMode,
@@ -479,7 +722,8 @@ public final class TaskbarStore {
             enableHoverPreviews: boolKey(Keys.enableHoverPreviews, default: true),
             reserveTaskbarSpace: boolKey(Keys.reserveTaskbarSpace, default: true),
             pinnedApps: pinned,
-            ignoredApps: ignored
+            ignoredApps: ignored,
+            savedSlotOrder: savedSlots
         )
     }
 
@@ -501,6 +745,9 @@ public final class TaskbarStore {
         }
         if let ignoredData = try? JSONEncoder().encode(s.ignoredApps) {
             defaults.set(ignoredData, forKey: Keys.ignoredApps)
+        }
+        if let slotsData = try? JSONEncoder().encode(s.savedSlotOrder) {
+            defaults.set(slotsData, forKey: Keys.savedSlotOrder)
         }
     }
 

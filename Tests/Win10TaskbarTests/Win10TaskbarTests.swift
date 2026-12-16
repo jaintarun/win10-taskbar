@@ -168,4 +168,99 @@ final class Win10TaskbarTests: XCTestCase {
         XCTAssertTrue(settings.isIgnored(bundleIdentifier: nil, appName: "finder"))
         XCTAssertFalse(settings.isIgnored(bundleIdentifier: "com.google.Chrome", appName: "Google Chrome"))
     }
+
+    // MARK: - Persistent Smart Slots (Chrome Profiles & Reboot-Proof Ordering)
+
+    func testChromeProfileSlotExtraction() {
+        let snap1 = WindowSnapshot(
+            id: "cg:1", windowID: 1, pid: 10, bundleIdentifier: "com.google.Chrome",
+            appName: "Google Chrome", appBundlePath: "/Applications/Google Chrome.app",
+            title: "Inbox (12) - Work Mail - Google Chrome - WorkProfile",
+            bounds: .zero, displayID: 1, isActive: false, isMinimized: false, isHidden: false,
+            isOnScreen: true, isOnOtherSpace: false, isFullScreen: false, source: .axAndCG
+        )
+        let slot1 = WindowSlotResolver.slot(for: snap1)
+        XCTAssertEqual(slot1.key, "app:com.google.Chrome::profile:WorkProfile")
+        XCTAssertEqual(slot1.displayName, "Google Chrome — WorkProfile")
+
+        // Page title containing " - Google Chrome - " should match the LAST occurrence
+        let snap2 = WindowSnapshot(
+            id: "cg:2", windowID: 2, pid: 10, bundleIdentifier: "com.google.Chrome",
+            appName: "Google Chrome", appBundlePath: "/Applications/Google Chrome.app",
+            title: "Docs - Google Chrome - Help - Google Chrome - Personal",
+            bounds: .zero, displayID: 1, isActive: false, isMinimized: false, isHidden: false,
+            isOnScreen: true, isOnOtherSpace: false, isFullScreen: false, source: .axAndCG
+        )
+        XCTAssertEqual(WindowSlotResolver.slot(for: snap2).key, "app:com.google.Chrome::profile:Personal")
+
+        // Regular app keyed cleanly by bundleIdentifier
+        let t3 = WindowSnapshot(
+            id: "cg:3", windowID: 3, pid: 20, bundleIdentifier: "com.t3code.app",
+            appName: "T3 Code", appBundlePath: nil, title: "Workspace",
+            bounds: .zero, displayID: 1, isActive: true, isMinimized: false, isHidden: false,
+            isOnScreen: true, isOnOtherSpace: false, isFullScreen: false, source: .axAndCG
+        )
+        XCTAssertEqual(WindowSlotResolver.slot(for: t3).key, "app:com.t3code.app")
+    }
+
+    @MainActor
+    func testRebootProofSavedSlotOrdering() {
+        let savedSlots = [
+            SavedSlot(key: "app:com.t3code.app", displayName: "T3 Code"),
+            SavedSlot(key: "app:com.google.Chrome::profile:Alpha", displayName: "Google Chrome — Alpha"),
+            SavedSlot(key: "app:com.google.Chrome::profile:Beta", displayName: "Google Chrome — Beta"),
+            SavedSlot(key: "app:com.google.Chrome::profile:Gamma", displayName: "Google Chrome — Gamma")
+        ]
+
+        func snap(_ wid: CGWindowID, bundle: String, app: String, title: String) -> WindowSnapshot {
+            WindowSnapshot(
+                id: "cg:\(wid)", windowID: wid, pid: 1, bundleIdentifier: bundle,
+                appName: app, appBundlePath: nil, title: title, bounds: .zero, displayID: 1,
+                isActive: false, isMinimized: false, isHidden: false, isOnScreen: true,
+                isOnOtherSpace: false, isFullScreen: false, source: .axAndCG
+            )
+        }
+
+        // Launched in scrambled order with brand-new window IDs after reboot + an unknown new app ("Notes")
+        let windows = [
+            snap(901, bundle: "com.google.Chrome", app: "Google Chrome", title: "News - Google Chrome - Gamma"),
+            snap(902, bundle: "com.apple.Notes", app: "Notes", title: "Scratch"),
+            snap(903, bundle: "com.google.Chrome", app: "Google Chrome", title: "Mail - Google Chrome - Alpha"),
+            snap(904, bundle: "com.t3code.app", app: "T3 Code", title: "Repo"),
+            snap(905, bundle: "com.google.Chrome", app: "Google Chrome", title: "Docs - Google Chrome - Beta")
+        ]
+        let byID = Dictionary(uniqueKeysWithValues: windows.map { ($0.id, $0) })
+        let slotsByID = Dictionary(uniqueKeysWithValues: windows.map { ($0.id, WindowSlotResolver.slot(for: $0)) })
+
+        let ordered = TaskbarStore.computeOrderedWindowIDs(
+            windowsByID: byID,
+            stableOrder: [],
+            slotByWindowID: slotsByID,
+            savedSlotOrder: savedSlots
+        )
+
+        XCTAssertEqual(ordered, ["cg:904", "cg:903", "cg:905", "cg:901", "cg:902"])
+    }
+
+    @MainActor
+    func testDragPreservesClosedSavedSlots() {
+        let t3 = SavedSlot(key: "app:com.t3code.app", displayName: "T3 Code")
+        let c1 = SavedSlot(key: "app:com.google.Chrome::profile:Alpha", displayName: "Chrome — Alpha")
+        let c2 = SavedSlot(key: "app:com.google.Chrome::profile:Beta", displayName: "Chrome — Beta")
+        let c3 = SavedSlot(key: "app:com.google.Chrome::profile:Gamma", displayName: "Chrome — Gamma")
+        let claude = SavedSlot(key: "app:com.anthropic.claude", displayName: "Claude")
+
+        // Beta is closed right now; user drags Claude leftward before Gamma
+        let existing = [t3, c1, c2, c3, claude]
+        let visible = [t3, c1, c3, claude]
+        let updated = TaskbarStore.updateSavedSlotsAfterDrag(
+            existing: existing,
+            visibleSlotsBeforeDrag: visible,
+            moving: claude,
+            toTarget: c3
+        )
+
+        // Beta stays preserved in its slot while Claude moves before Gamma
+        XCTAssertEqual(updated.map(\.key), [t3.key, c1.key, c2.key, claude.key, c3.key])
+    }
 }

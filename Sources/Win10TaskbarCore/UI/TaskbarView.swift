@@ -489,6 +489,9 @@ public final class TaskbarView: NSView {
                 bundlePath: item.appBundlePath
             )
         }
+        tile.onMoveToFarLeft = { [weak self] item in
+            self?.store.moveWindowToFarLeft(id: item.id)
+        }
         tile.onIgnoreApp = { [weak self] item in
             self?.store.ignoreApp(bundleIdentifier: item.bundleIdentifier, displayName: item.appName)
         }
@@ -548,6 +551,10 @@ public final class TaskbarView: NSView {
         showDesk.target = self
         menu.addItem(showDesk)
 
+        let saveOrderItem = NSMenuItem(title: "Save Current Window Order", action: #selector(handleSaveCurrentOrder), keyEquivalent: "")
+        saveOrderItem.target = self
+        menu.addItem(saveOrderItem)
+
         let refreshItem = NSMenuItem(title: "Refresh Windows", action: #selector(handleRefresh), keyEquivalent: "")
         refreshItem.target = self
         menu.addItem(refreshItem)
@@ -562,6 +569,7 @@ public final class TaskbarView: NSView {
     @objc private func handleToggleAutoHide() { store.updateSettings(.panelLayout) { $0.autoHide.toggle() } }
     @objc private func handleToggleOtherSpaces() { store.updateSettings([.discovery, .windows]) { $0.showOtherSpacesWindows.toggle() } }
     @objc private func handleShowDesktop() { actions.toggleShowDesktop() }
+    @objc private func handleSaveCurrentOrder() { store.saveCurrentWindowOrder() }
     @objc private func handleRefresh() { store.triggerScanNow() }
 
     private func showGroupPickerMenu(for items: [WindowSnapshot], anchorView: NSView) {

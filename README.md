@@ -14,7 +14,7 @@ Built for speed, low idle CPU (~0%), and rock-solid window tracking—giving eve
   - **Left-click:** Focus & raise the exact window (or minimize if already active).
   - **Middle-click:** Close window (toggleable).
   - **Right-click:** Focus/Restore, Minimize, Maximize Above Taskbar, Pin/Unpin, Ignore App, Close Window, or Quit App.
-  - **Drag & Drop:** Drag window tiles left or right to reorder manually.
+  - **Drag & Drop + Persistent Smart Slots:** Drag tiles left or right (or right-click → **Move to Far Left**) to lock your exact layout—including individual Chrome/Brave/Edge browser profiles—so windows automatically snap back into the exact same left-to-right spots across restarts and Mac reboots.
 - **Reserve Taskbar Space:** Automatically keeps maximized and bottom-aligned windows from sliding underneath the taskbar—without fighting you mid-drag.
 - **Live Window Hover Previews:** Hover any tile to see a floating preview card with a live `ScreenCaptureKit` thumbnail, click-to-focus, and an inline close (`×`) button.
 - **Ignore / Hide Apps:** Right-click any app (e.g., Finder) to permanently hide it from the taskbar, and manage ignored apps from the menu bar or Preferences.

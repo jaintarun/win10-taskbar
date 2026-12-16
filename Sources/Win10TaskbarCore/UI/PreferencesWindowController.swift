@@ -1,11 +1,15 @@
 import AppKit
 import ServiceManagement
 
-/// Native Preferences window that automatically suspends store observation when closed.
+/// Native tabbed Preferences window (General, Slot Order, Ignored & Permissions).
+/// Automatically suspends store observation when closed.
 @MainActor
 public final class PreferencesWindowController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let store: TaskbarStore
 
+    private let tabView = NSTabView()
+
+    // Tab 1: General
     private let combinePopup = NSPopUpButton()
     private let monitorPopup = NSPopUpButton()
     private let heightSlider = NSSlider(value: 40, minValue: 34, maxValue: 52, target: nil, action: nil)
@@ -22,20 +26,23 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
     private let hoverPreviewCheck = NSButton(checkboxWithTitle: "Show live window previews on hover", target: nil, action: nil)
     private let launchAtLoginCheck = NSButton(checkboxWithTitle: "Launch Win10Taskbar at login", target: nil, action: nil)
 
+    // Tab 2: Saved Slot Order
+    private let slotsTable = NSTableView()
+    private var savedSlots: [SavedSlot] = []
+
+    // Tab 3: Ignored Apps & Permissions
     private let ignoredTable = NSTableView()
     private let addRunningAppPopup = NSPopUpButton()
-    private let removeIgnoredButton = NSButton(title: "Remove Selected", target: nil, action: nil)
-
     private let axStatusLabel = NSTextField(labelWithString: "")
     private let srStatusLabel = NSTextField(labelWithString: "")
-
     private var ignoredList: [IgnoredApp] = []
+
     private var storeSubscriptionID: UUID?
 
     public init(store: TaskbarStore) {
         self.store = store
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 540, height: 640),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 470),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -76,32 +83,57 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
     private func setupUI() {
         guard let contentView = window?.contentView else { return }
 
-        let rootStack = NSStackView()
-        rootStack.translatesAutoresizingMaskIntoConstraints = false
-        rootStack.orientation = .vertical
-        rootStack.alignment = .leading
-        rootStack.spacing = 12
-        rootStack.edgeInsets = NSEdgeInsets(top: 16, left: 18, bottom: 16, right: 18)
-        contentView.addSubview(rootStack)
-
+        tabView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(tabView)
         NSLayoutConstraint.activate([
-            rootStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            rootStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            rootStack.topAnchor.constraint(equalTo: contentView.topAnchor),
-            rootStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor)
+            tabView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+            tabView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
+            tabView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
+            tabView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14)
         ])
 
-        rootStack.addArrangedSubview(sectionHeader("Layout & Appearance"))
+        let generalItem = NSTabViewItem(identifier: "general")
+        generalItem.label = "General"
+        generalItem.view = buildGeneralTab()
+        tabView.addTabViewItem(generalItem)
+
+        let slotsItem = NSTabViewItem(identifier: "slots")
+        slotsItem.label = "Slot Order"
+        slotsItem.view = buildSlotOrderTab()
+        tabView.addTabViewItem(slotsItem)
+
+        let ignoredItem = NSTabViewItem(identifier: "ignored")
+        ignoredItem.label = "Ignored & Permissions"
+        ignoredItem.view = buildIgnoredAndPermissionsTab()
+        tabView.addTabViewItem(ignoredItem)
+    }
+
+    private func buildGeneralTab() -> NSView {
+        let container = NSView()
+        let stack = NSStackView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: container.topAnchor)
+        ])
+
+        stack.addArrangedSubview(sectionHeader("Layout & Appearance"))
 
         for mode in TaskbarCombineMode.allCases { combinePopup.addItem(withTitle: mode.displayName) }
         combinePopup.target = self
         combinePopup.action = #selector(handleCombineChanged)
-        rootStack.addArrangedSubview(labeledRow("Taskbar buttons:", control: combinePopup))
+        stack.addArrangedSubview(labeledRow("Taskbar buttons:", control: combinePopup))
 
         for mode in TaskbarMonitorMode.allCases { monitorPopup.addItem(withTitle: mode.displayName) }
         monitorPopup.target = self
         monitorPopup.action = #selector(handleMonitorChanged)
-        rootStack.addArrangedSubview(labeledRow("Multi-monitor:", control: monitorPopup))
+        stack.addArrangedSubview(labeledRow("Multi-monitor:", control: monitorPopup))
 
         heightSlider.target = self
         heightSlider.action = #selector(handleHeightChanged)
@@ -110,7 +142,7 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
         let heightRow = NSStackView(views: [heightSlider, heightValueLabel])
         heightRow.orientation = .horizontal
         heightRow.spacing = 8
-        rootStack.addArrangedSubview(labeledRow("Taskbar height:", control: heightRow))
+        stack.addArrangedSubview(labeledRow("Taskbar height:", control: heightRow))
 
         opacitySlider.target = self
         opacitySlider.action = #selector(handleOpacityChanged)
@@ -119,9 +151,9 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
         let opacityRow = NSStackView(views: [opacitySlider, opacityValueLabel])
         opacityRow.orientation = .horizontal
         opacityRow.spacing = 8
-        rootStack.addArrangedSubview(labeledRow("Bar opacity:", control: opacityRow))
+        stack.addArrangedSubview(labeledRow("Bar opacity:", control: opacityRow))
 
-        rootStack.addArrangedSubview(sectionHeader("Behavior"))
+        stack.addArrangedSubview(sectionHeader("Behavior"))
 
         let checks: [(NSButton, Selector)] = [
             (hideTitlesCheck, #selector(handleToggleHideTitles)),
@@ -136,60 +168,146 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
         for (btn, sel) in checks {
             btn.target = self
             btn.action = sel
-            rootStack.addArrangedSubview(btn)
+            stack.addArrangedSubview(btn)
         }
 
-        rootStack.addArrangedSubview(sectionHeader("Ignored Apps (Always Hidden from Taskbar)"))
+        return container
+    }
+
+    private func buildSlotOrderTab() -> NSView {
+        let container = NSView()
+        let stack = NSStackView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: container.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+
+        stack.addArrangedSubview(sectionHeader("Persistent Smart Slot Order (Reboot-Proof)"))
+
+        let desc = NSTextField(wrappingLabelWithString: "Drag taskbar tiles into your preferred order or click Save Current Order. Apps and multi-profile Chrome sessions automatically snap back into these exact left-to-right slots across restarts and reboots.")
+        desc.font = NSFont.systemFont(ofSize: 12)
+        desc.textColor = .secondaryLabelColor
+        desc.preferredMaxLayoutWidth = 490
+        stack.addArrangedSubview(desc)
+
+        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("savedSlot"))
+        col.title = "Slot"
+        col.width = 480
+        slotsTable.addTableColumn(col)
+        slotsTable.headerView = nil
+        slotsTable.dataSource = self
+        slotsTable.delegate = self
+        slotsTable.rowHeight = 24
+        slotsTable.usesAlternatingRowBackgroundColors = true
+
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = slotsTable
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.widthAnchor.constraint(equalToConstant: 495).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 240).isActive = true
+        stack.addArrangedSubview(scroll)
+
+        let upBtn = NSButton(title: "Move Up ↑", target: self, action: #selector(handleMoveSlotUp))
+        upBtn.bezelStyle = .rounded
+
+        let downBtn = NSButton(title: "Move Down ↓", target: self, action: #selector(handleMoveSlotDown))
+        downBtn.bezelStyle = .rounded
+
+        let saveBtn = NSButton(title: "Save Current Order", target: self, action: #selector(handleSaveCurrentOrder))
+        saveBtn.bezelStyle = .rounded
+
+        let removeBtn = NSButton(title: "Remove", target: self, action: #selector(handleRemoveSlot))
+        removeBtn.bezelStyle = .rounded
+
+        let clearBtn = NSButton(title: "Clear All", target: self, action: #selector(handleClearSlots))
+        clearBtn.bezelStyle = .rounded
+
+        let controls = NSStackView(views: [upBtn, downBtn, saveBtn, removeBtn, clearBtn])
+        controls.orientation = .horizontal
+        controls.spacing = 6
+        stack.addArrangedSubview(controls)
+
+        return container
+    }
+
+    private func buildIgnoredAndPermissionsTab() -> NSView {
+        let container = NSView()
+        let stack = NSStackView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 12
+        stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: container.topAnchor)
+        ])
+
+        stack.addArrangedSubview(sectionHeader("Ignored Apps (Always Hidden from Taskbar)"))
 
         let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("ignoredApp"))
         col.title = "Application"
-        col.width = 460
+        col.width = 480
         ignoredTable.addTableColumn(col)
         ignoredTable.headerView = nil
         ignoredTable.dataSource = self
         ignoredTable.delegate = self
         ignoredTable.rowHeight = 22
+        ignoredTable.usesAlternatingRowBackgroundColors = true
 
         let scroll = NSScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = ignoredTable
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        scroll.widthAnchor.constraint(equalToConstant: 500).isActive = true
-        scroll.heightAnchor.constraint(equalToConstant: 96).isActive = true
-        rootStack.addArrangedSubview(scroll)
+        scroll.widthAnchor.constraint(equalToConstant: 495).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 150).isActive = true
+        stack.addArrangedSubview(scroll)
 
         addRunningAppPopup.target = self
         addRunningAppPopup.action = #selector(handleAddIgnoredFromPopup)
-        addRunningAppPopup.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        addRunningAppPopup.widthAnchor.constraint(equalToConstant: 240).isActive = true
 
         let ignoreFinderBtn = NSButton(title: "Ignore Finder", target: self, action: #selector(handleQuickIgnoreFinder))
         ignoreFinderBtn.bezelStyle = .rounded
 
-        removeIgnoredButton.target = self
-        removeIgnoredButton.action = #selector(handleRemoveIgnored)
-        removeIgnoredButton.bezelStyle = .rounded
+        let removeIgnoredBtn = NSButton(title: "Remove Selected", target: self, action: #selector(handleRemoveIgnored))
+        removeIgnoredBtn.bezelStyle = .rounded
 
-        let ignoreControls = NSStackView(views: [addRunningAppPopup, ignoreFinderBtn, removeIgnoredButton])
+        let ignoreControls = NSStackView(views: [addRunningAppPopup, ignoreFinderBtn, removeIgnoredBtn])
         ignoreControls.orientation = .horizontal
         ignoreControls.spacing = 8
-        rootStack.addArrangedSubview(ignoreControls)
+        stack.addArrangedSubview(ignoreControls)
 
-        rootStack.addArrangedSubview(sectionHeader("Permissions"))
+        stack.addArrangedSubview(sectionHeader("Permissions"))
 
         let axBtn = NSButton(title: "Open Accessibility Settings", target: self, action: #selector(handleOpenAX))
         axBtn.bezelStyle = .rounded
         let axRow = NSStackView(views: [axStatusLabel, axBtn])
         axRow.orientation = .horizontal
         axRow.spacing = 10
-        rootStack.addArrangedSubview(axRow)
+        stack.addArrangedSubview(axRow)
 
         let srBtn = NSButton(title: "Grant Screen Recording (Hover Previews)", target: self, action: #selector(handleOpenSR))
         srBtn.bezelStyle = .rounded
         let srRow = NSStackView(views: [srStatusLabel, srBtn])
         srRow.orientation = .horizontal
         srRow.spacing = 10
-        rootStack.addArrangedSubview(srRow)
+        stack.addArrangedSubview(srRow)
+
+        return container
     }
 
     private func syncFromState(_ state: TaskbarState, refreshLoginItem: Bool) {
@@ -217,6 +335,15 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
 
         if refreshLoginItem {
             launchAtLoginCheck.state = (SMAppService.mainApp.status == .enabled) ? .on : .off
+        }
+
+        if savedSlots != s.savedSlotOrder {
+            let prevSelection = slotsTable.selectedRow
+            savedSlots = s.savedSlotOrder
+            slotsTable.reloadData()
+            if prevSelection >= 0 && prevSelection < savedSlots.count {
+                slotsTable.selectRowIndexes(IndexSet(integer: prevSelection), byExtendingSelection: false)
+            }
         }
 
         if ignoredList != s.ignoredApps {
@@ -255,7 +382,7 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
         }
     }
 
-    // MARK: - Actions (Targeted StateChangeKind -> Zero Redundant Work!)
+    // MARK: - General Actions
 
     @objc private func handleCombineChanged() {
         let idx = combinePopup.indexOfSelectedItem
@@ -282,44 +409,16 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
     @objc private func handleOpacityChanged() {
         let pct = round(opacitySlider.doubleValue)
         opacityValueLabel.stringValue = "\(Int(pct))%"
-        // Appearance-only change: updates one CALayer alpha without touching discovery or tiles!
         store.updateSettings(.appearance) { $0.backgroundOpacity = pct / 100.0 }
     }
 
-    @objc private func handleToggleHideTitles() {
-        let flag = (hideTitlesCheck.state == .on)
-        store.updateSettings(.windows) { $0.hideWindowTitles = flag }
-    }
-
-    @objc private func handleToggleOtherSpaces() {
-        let flag = (showOtherSpacesCheck.state == .on)
-        store.updateSettings([.discovery, .windows]) { $0.showOtherSpacesWindows = flag }
-    }
-
-    @objc private func handleToggleReserveSpace() {
-        let flag = (reserveSpaceCheck.state == .on)
-        store.updateSettings(.panelLayout) { $0.reserveTaskbarSpace = flag }
-    }
-
-    @objc private func handleToggleAutoHide() {
-        let flag = (autoHideCheck.state == .on)
-        store.updateSettings(.panelLayout) { $0.autoHide = flag }
-    }
-
-    @objc private func handleToggleHideFullScreen() {
-        let flag = (hideFullScreenCheck.state == .on)
-        store.updateSettings(.panelLayout) { $0.hideInFullScreen = flag }
-    }
-
-    @objc private func handleToggleMiddleClick() {
-        let flag = (middleClickCheck.state == .on)
-        store.updateSettings(.settings) { $0.middleClickCloses = flag }
-    }
-
-    @objc private func handleToggleHoverPreviews() {
-        let flag = (hoverPreviewCheck.state == .on)
-        store.updateSettings(.settings) { $0.enableHoverPreviews = flag }
-    }
+    @objc private func handleToggleHideTitles() { store.updateSettings(.windows) { $0.hideWindowTitles = (hideTitlesCheck.state == .on) } }
+    @objc private func handleToggleOtherSpaces() { store.updateSettings([.discovery, .windows]) { $0.showOtherSpacesWindows = (showOtherSpacesCheck.state == .on) } }
+    @objc private func handleToggleReserveSpace() { store.updateSettings(.panelLayout) { $0.reserveTaskbarSpace = (reserveSpaceCheck.state == .on) } }
+    @objc private func handleToggleAutoHide() { store.updateSettings(.panelLayout) { $0.autoHide = (autoHideCheck.state == .on) } }
+    @objc private func handleToggleHideFullScreen() { store.updateSettings(.panelLayout) { $0.hideInFullScreen = (hideFullScreenCheck.state == .on) } }
+    @objc private func handleToggleMiddleClick() { store.updateSettings(.settings) { $0.middleClickCloses = (middleClickCheck.state == .on) } }
+    @objc private func handleToggleHoverPreviews() { store.updateSettings(.settings) { $0.enableHoverPreviews = (hoverPreviewCheck.state == .on) } }
 
     @objc private func handleToggleLaunchAtLogin() {
         do {
@@ -341,6 +440,38 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
             }
         }
     }
+
+    // MARK: - Slot Order Actions
+
+    @objc private func handleMoveSlotUp() {
+        let row = slotsTable.selectedRow
+        guard row > 0, row < savedSlots.count else { return }
+        store.moveSavedSlot(fromIndex: row, toIndex: row - 1)
+        slotsTable.selectRowIndexes(IndexSet(integer: row - 1), byExtendingSelection: false)
+    }
+
+    @objc private func handleMoveSlotDown() {
+        let row = slotsTable.selectedRow
+        guard row >= 0, row < savedSlots.count - 1 else { return }
+        store.moveSavedSlot(fromIndex: row, toIndex: row + 1)
+        slotsTable.selectRowIndexes(IndexSet(integer: row + 1), byExtendingSelection: false)
+    }
+
+    @objc private func handleSaveCurrentOrder() {
+        store.saveCurrentWindowOrder()
+    }
+
+    @objc private func handleRemoveSlot() {
+        let row = slotsTable.selectedRow
+        guard row >= 0, row < savedSlots.count else { return }
+        store.removeSavedSlot(key: savedSlots[row].key)
+    }
+
+    @objc private func handleClearSlots() {
+        store.clearSavedSlotOrder()
+    }
+
+    // MARK: - Ignored Apps & Permissions Actions
 
     @objc private func handleAddIgnoredFromPopup() {
         guard addRunningAppPopup.indexOfSelectedItem > 0,
@@ -372,11 +503,29 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
         }
     }
 
+    // MARK: - Table DataSource & Delegate
+
     public func numberOfRows(in tableView: NSTableView) -> Int {
-        ignoredList.count
+        if tableView === slotsTable {
+            return savedSlots.count
+        }
+        return ignoredList.count
     }
 
     public func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if tableView === slotsTable {
+            guard row < savedSlots.count else { return nil }
+            let slot = savedSlots[row]
+            let cellID = NSUserInterfaceItemIdentifier("SavedSlotCell")
+            let label = (tableView.makeView(withIdentifier: cellID, owner: self) as? NSTextField)
+                ?? NSTextField(labelWithString: "")
+            label.identifier = cellID
+            label.font = NSFont.systemFont(ofSize: 12.5)
+            label.lineBreakMode = .byTruncatingTail
+            label.stringValue = "\(row + 1).  \(slot.displayName)"
+            return label
+        }
+
         guard row < ignoredList.count else { return nil }
         let entry = ignoredList[row]
         let cellID = NSUserInterfaceItemIdentifier("IgnoredCell")
@@ -384,6 +533,7 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
             ?? NSTextField(labelWithString: "")
         label.identifier = cellID
         label.font = NSFont.systemFont(ofSize: 12)
+        label.lineBreakMode = .byTruncatingTail
         label.stringValue = "\(entry.displayName)  (\(entry.bundleIdentifier))"
         return label
     }

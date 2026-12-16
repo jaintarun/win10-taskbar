@@ -21,6 +21,7 @@ public final class TaskbarWindowTileView: NSView, NSDraggingSource {
     public var onClose: ((WindowSnapshot) -> Void)?
     public var onQuitApp: ((WindowSnapshot) -> Void)?
     public var onTogglePin: ((WindowSnapshot) -> Void)?
+    public var onMoveToFarLeft: ((WindowSnapshot) -> Void)?
     public var onIgnoreApp: ((WindowSnapshot) -> Void)?
     public var onHoverStart: (([WindowSnapshot], NSView) -> Void)?
     public var onHoverEnd: (() -> Void)?
@@ -409,6 +410,14 @@ public final class TaskbarWindowTileView: NSView, NSDraggingSource {
 
         menu.addItem(.separator())
 
+        let moveLeftItem = NSMenuItem(
+            title: "Move to Far Left (Slot 1)",
+            action: #selector(handleMoveToFarLeft),
+            keyEquivalent: ""
+        )
+        moveLeftItem.target = self
+        menu.addItem(moveLeftItem)
+
         let isPinned = isPinnedProvider?(primaryWindow.bundleIdentifier) ?? false
         let pinItem = NSMenuItem(
             title: isPinned ? "Unpin from Taskbar" : "Pin to Taskbar",
@@ -451,6 +460,7 @@ public final class TaskbarWindowTileView: NSView, NSDraggingSource {
     @objc private func handleClose() { onClose?(primaryWindow) }
     @objc private func handleQuit() { onQuitApp?(primaryWindow) }
     @objc private func handleTogglePin() { onTogglePin?(primaryWindow) }
+    @objc private func handleMoveToFarLeft() { onMoveToFarLeft?(primaryWindow) }
     @objc private func handleIgnoreApp() { onIgnoreApp?(primaryWindow) }
 }
 

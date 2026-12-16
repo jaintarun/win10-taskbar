@@ -206,6 +206,7 @@ public struct TaskbarSettingsState: Equatable, Sendable {
     public var reserveTaskbarSpace: Bool
     public var pinnedApps: [PinnedApp]
     public var ignoredApps: [IgnoredApp]
+    public var savedSlotOrder: [SavedSlot]
 
     // Pre-indexed O(1) lookup sets updated whenever ignoredApps changes
     public private(set) var ignoredBundleIDs: Set<String>
@@ -225,7 +226,8 @@ public struct TaskbarSettingsState: Equatable, Sendable {
         enableHoverPreviews: Bool = true,
         reserveTaskbarSpace: Bool = true,
         pinnedApps: [PinnedApp] = [],
-        ignoredApps: [IgnoredApp] = []
+        ignoredApps: [IgnoredApp] = [],
+        savedSlotOrder: [SavedSlot] = []
     ) {
         self.combineMode = combineMode
         self.monitorMode = monitorMode
@@ -241,6 +243,7 @@ public struct TaskbarSettingsState: Equatable, Sendable {
         self.reserveTaskbarSpace = reserveTaskbarSpace
         self.pinnedApps = pinnedApps
         self.ignoredApps = ignoredApps
+        self.savedSlotOrder = savedSlotOrder
         self.ignoredBundleIDs = Set(ignoredApps.map(\.bundleIdentifier))
         self.ignoredLowercasedNames = Set(ignoredApps.map { $0.displayName.lowercased() })
     }
