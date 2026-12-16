@@ -263,4 +263,8 @@ final class Win10TaskbarTests: XCTestCase {
         // Beta stays preserved in its slot while Claude moves before Gamma
         XCTAssertEqual(updated.map(\.key), [t3.key, c1.key, c2.key, claude.key, c3.key])
     }
+
+    func testClickActiveWindowMinimizesDefaultsOff() {
+        XCTAssertFalse(TaskbarSettingsState().clickActiveWindowMinimizes)
+    }
 }

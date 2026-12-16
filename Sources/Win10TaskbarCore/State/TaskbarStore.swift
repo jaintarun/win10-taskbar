@@ -38,6 +38,7 @@ public final class TaskbarStore {
         static let backgroundOpacity = "backgroundOpacity"
         static let isVisible = "isVisible"
         static let middleClickCloses = "middleClickCloses"
+        static let clickActiveWindowMinimizes = "clickActiveWindowMinimizes"
         static let showOtherSpacesWindows = "showOtherSpacesWindows"
         static let hideWindowTitles = "hideWindowTitles"
         static let autoHide = "autoHide"
@@ -715,6 +716,7 @@ public final class TaskbarStore {
             backgroundOpacity: opacity,
             isVisible: boolKey(Keys.isVisible, default: true),
             middleClickCloses: boolKey(Keys.middleClickCloses, default: true),
+            clickActiveWindowMinimizes: boolKey(Keys.clickActiveWindowMinimizes, default: false),
             showOtherSpacesWindows: boolKey(Keys.showOtherSpacesWindows, default: false),
             hideWindowTitles: boolKey(Keys.hideWindowTitles, default: false),
             autoHide: boolKey(Keys.autoHide, default: false),
@@ -734,6 +736,7 @@ public final class TaskbarStore {
         defaults.set(s.backgroundOpacity, forKey: Keys.backgroundOpacity)
         defaults.set(s.isVisible, forKey: Keys.isVisible)
         defaults.set(s.middleClickCloses, forKey: Keys.middleClickCloses)
+        defaults.set(s.clickActiveWindowMinimizes, forKey: Keys.clickActiveWindowMinimizes)
         defaults.set(s.showOtherSpacesWindows, forKey: Keys.showOtherSpacesWindows)
         defaults.set(s.hideWindowTitles, forKey: Keys.hideWindowTitles)
         defaults.set(s.autoHide, forKey: Keys.autoHide)

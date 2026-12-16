@@ -11,7 +11,7 @@ Built for speed, low idle CPU (~0%), and rock-solid window tracking—giving eve
 - **Authentic Windows 10 Bottom Bar:** Flat dark acrylic taskbar (`40 px` default, resizable `34–52 px`, adjustable opacity) with left-aligned window tiles, crisp bottom accent indicator for active/open/minimized state, stacked locale-aware clock/date (single-click for mini calendar flyout, double-click to open macOS Calendar), and a far-right **Show Desktop** sliver.
 - **One Button Per Window (or Combine by App):** Full live window titles for multi-window apps (Chrome profiles, editors, terminals), or switch to *Combine by App* / *Icons-Only* mode anytime.
 - **Classic Windows 10 Interactions:**
-  - **Left-click:** Focus & raise the exact window (or minimize if already active).
+  - **Left-click:** Focus & raise the exact window (optional Preferences setting to minimize on re-clicking an already active window; off by default).
   - **Middle-click:** Close window (toggleable).
   - **Right-click:** Focus/Restore, Minimize, Maximize Above Taskbar, Pin/Unpin, Ignore App, Close Window, or Quit App.
   - **Drag & Drop + Persistent Smart Slots:** Drag tiles left or right (or right-click → **Move to Far Left**) to lock your exact layout—including individual Chrome/Brave/Edge browser profiles—so windows automatically snap back into the exact same left-to-right spots across restarts and Mac reboots.

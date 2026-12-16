@@ -37,10 +37,14 @@ public final class WindowActionController {
         }
     }
 
-    /// Classic Windows 10 click toggle: minimize if already active & visible, otherwise focus/restore.
+    /// Left-click taskbar button behavior:
+    /// - If window is already active & visible: minimize only when `clickActiveWindowMinimizes` is enabled; otherwise do nothing.
+    /// - Otherwise: focus/restore the window.
     public func toggleFocusOrMinimize(_ item: WindowSnapshot) {
         if item.isActive && !item.isMinimized && !item.isHidden {
-            minimize(item)
+            if store.state.settings.clickActiveWindowMinimizes {
+                minimize(item)
+            }
             return
         }
         focus(item)

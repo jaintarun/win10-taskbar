@@ -198,6 +198,7 @@ public struct TaskbarSettingsState: Equatable, Sendable {
     public var backgroundOpacity: Double
     public var isVisible: Bool
     public var middleClickCloses: Bool
+    public var clickActiveWindowMinimizes: Bool
     public var showOtherSpacesWindows: Bool
     public var hideWindowTitles: Bool
     public var autoHide: Bool
@@ -219,6 +220,7 @@ public struct TaskbarSettingsState: Equatable, Sendable {
         backgroundOpacity: Double = 0.78,
         isVisible: Bool = true,
         middleClickCloses: Bool = true,
+        clickActiveWindowMinimizes: Bool = false,
         showOtherSpacesWindows: Bool = false,
         hideWindowTitles: Bool = false,
         autoHide: Bool = false,
@@ -235,6 +237,7 @@ public struct TaskbarSettingsState: Equatable, Sendable {
         self.backgroundOpacity = backgroundOpacity
         self.isVisible = isVisible
         self.middleClickCloses = middleClickCloses
+        self.clickActiveWindowMinimizes = clickActiveWindowMinimizes
         self.showOtherSpacesWindows = showOtherSpacesWindows
         self.hideWindowTitles = hideWindowTitles
         self.autoHide = autoHide

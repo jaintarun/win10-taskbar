@@ -23,6 +23,7 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
     private let autoHideCheck = NSButton(checkboxWithTitle: "Auto-hide taskbar (reveal at bottom edge)", target: nil, action: nil)
     private let hideFullScreenCheck = NSButton(checkboxWithTitle: "Hide taskbar on displays with a fullscreen app", target: nil, action: nil)
     private let middleClickCheck = NSButton(checkboxWithTitle: "Middle-click taskbar button to close window", target: nil, action: nil)
+    private let clickActiveMinimizesCheck = NSButton(checkboxWithTitle: "Click active taskbar button to minimize window", target: nil, action: nil)
     private let hoverPreviewCheck = NSButton(checkboxWithTitle: "Show live window previews on hover", target: nil, action: nil)
     private let launchAtLoginCheck = NSButton(checkboxWithTitle: "Launch Win10Taskbar at login", target: nil, action: nil)
 
@@ -42,7 +43,7 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
     public init(store: TaskbarStore) {
         self.store = store
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 470),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 495),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -162,6 +163,7 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
             (autoHideCheck, #selector(handleToggleAutoHide)),
             (hideFullScreenCheck, #selector(handleToggleHideFullScreen)),
             (middleClickCheck, #selector(handleToggleMiddleClick)),
+            (clickActiveMinimizesCheck, #selector(handleToggleClickActiveMinimizes)),
             (hoverPreviewCheck, #selector(handleToggleHoverPreviews)),
             (launchAtLoginCheck, #selector(handleToggleLaunchAtLogin))
         ]
@@ -331,6 +333,7 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
         autoHideCheck.state = s.autoHide ? .on : .off
         hideFullScreenCheck.state = s.hideInFullScreen ? .on : .off
         middleClickCheck.state = s.middleClickCloses ? .on : .off
+        clickActiveMinimizesCheck.state = s.clickActiveWindowMinimizes ? .on : .off
         hoverPreviewCheck.state = s.enableHoverPreviews ? .on : .off
 
         if refreshLoginItem {
@@ -418,6 +421,7 @@ public final class PreferencesWindowController: NSWindowController, NSWindowDele
     @objc private func handleToggleAutoHide() { store.updateSettings(.panelLayout) { $0.autoHide = (autoHideCheck.state == .on) } }
     @objc private func handleToggleHideFullScreen() { store.updateSettings(.panelLayout) { $0.hideInFullScreen = (hideFullScreenCheck.state == .on) } }
     @objc private func handleToggleMiddleClick() { store.updateSettings(.settings) { $0.middleClickCloses = (middleClickCheck.state == .on) } }
+    @objc private func handleToggleClickActiveMinimizes() { store.updateSettings(.settings) { $0.clickActiveWindowMinimizes = (clickActiveMinimizesCheck.state == .on) } }
     @objc private func handleToggleHoverPreviews() { store.updateSettings(.settings) { $0.enableHoverPreviews = (hoverPreviewCheck.state == .on) } }
 
     @objc private func handleToggleLaunchAtLogin() {
